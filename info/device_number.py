@@ -1,0 +1,1 @@
+DEVICE_NUM = 23
