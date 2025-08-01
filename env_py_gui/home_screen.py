@@ -19,7 +19,7 @@ import random
 import mysql.connector
 import threading
 
-THINGSBOARD_HOST = "192.168.0.2"
+THINGSBOARD_HOST = "210.117.143.37"
 
 # # DB
 # my_db = mysql.connector.connect(
@@ -30,7 +30,7 @@ THINGSBOARD_HOST = "192.168.0.2"
 # )
 
 #mqtt
-port = 1883
+port = 10061
 
 # temp
 sensor_data = {
@@ -56,11 +56,11 @@ class Home(ttk.Frame):
         super().__init__(parent)
         self.my_db = None
         self.db_connected = False
-        self.start_db_thread()
+        # self.start_db_thread()
         self.controller = controller
         self.show_wifi = show_wifi
         self.show_ethernet = show_ethernet
-        self.info_device = device_info[self.controller.device_number]
+        self.info_device = device_info[self.controller.device_number-1]
         self.thingsboard_connection_state = False
         self.pre_term = self.controller.send_term
         self.Board_Serial_Num = ''
@@ -809,7 +809,7 @@ class Home(ttk.Frame):
                                 self.client.loop_start()
                                 self.thingsboard_connection_state = True
                         except:
-                                print('ethernet err')
+                                self.thingsboard_connection_state = False
                 
                 # self.wifi_button.config(image='/home/stella/env_sensor/env_py_gui/img/',command=None)
                 if self.pre_lan_state != self.lan_state:
@@ -825,7 +825,7 @@ class Home(ttk.Frame):
                                 self.client.loop_start()
                                 self.thingsboard_connection_state = True
                         except:
-                                print('wlan err')
+                                self.thingsboard_connection_state = False
                 
                 if self.pre_lan_state != self.lan_state:
                         self.wifi_button.config(image=self.photo_wifi_connection_status, command=self.show_wifi)
@@ -910,11 +910,11 @@ class Home(ttk.Frame):
         #print(f"{current_time}: {sensor_data['values']}")        
         #print(sensor_data)
 
-        sleep(4)
+        sleep(9)
 
 
         if any(key != "S_0_7" and value == -1 for key, value in sensor_data['values'].items()):
-                print('센서 데이터에 -1 값이 포함되어 있어서 다시 측정 중 입니다.')
+                # print('센서 데이터에 -1 값이 포함되어 있어서 다시 측정 중 입니다.')
                 self.after(5000, self.send_mqtt_data)  # 5초 후에 send_mqtt_data 함수를 다시 호출합니다.
                 return
 
@@ -941,7 +941,7 @@ class Home(ttk.Frame):
 
         else:
                 try:
-                        print(f"{current_time}: {sensor_data['values']}")
+                        # print(f"{current_time}: {sensor_data['values']}")
                         #print("sensor_data : ",sensor_data)
                         
                         # DoubleVar 값을 변환
@@ -950,42 +950,45 @@ class Home(ttk.Frame):
                                         sensor_data[key] = sensor_data[key].get()
                         self.client.publish('v1/devices/me/telemetry', json.dumps(sensor_data), 1)
 
-                        timestamp_ms = sensor_data["ts"]  
-                        pm25_val = sensor_data["values"]["S_0_1"] ## PM25
-                        pm10_val = sensor_data["values"]["S_0_2"] ## PM10
-                        pm1_val = sensor_data["values"]["S_0_16"] ## PM1
-                        co2_val = sensor_data["values"]["S_0_4"] ## CO2
-                        rn_val = sensor_data["values"]["S_0_7"] ## Rn
+                        # timestamp_ms = sensor_data["ts"]  
+                        # pm25_val = sensor_data["values"]["S_0_1"] ## PM25
+                        # pm10_val = sensor_data["values"]["S_0_2"] ## PM10
+                        # pm1_val = sensor_data["values"]["S_0_16"] ## PM1
+                        # co2_val = sensor_data["values"]["S_0_4"] ## CO2
+                        # rn_val = sensor_data["values"]["S_0_7"] ## Rn
 
-                        serial = self.Board_Serial_Num
-                        table_name = "static"
-                        cursor = self.my_db.cursor()
+                        # serial = self.Board_Serial_Num
+                        # table_name = "sensor_data"
+                        # cursor = self.my_db.cursor()
 
-                        create_table_query = f"""
-                                CREATE TABLE IF NOT EXISTS {table_name} (
-                                id INT AUTO_INCREMENT PRIMARY KEY,
-                                serial VARCHAR(50) NOT NULL,
-                                PM25 FLOAT NOT NULL,
-                                PM10 FLOAT NOT NULL,
-                                PM1 FLOAT NOT NULL,
-                                CO2 FLOAT NOT NULL,
-                                Rn FLOAT NOT NULL,
-                                date DATETIME DEFAULT CURRENT_TIMESTAMP
-                                )
-                        """
-                        cursor.execute(create_table_query)
+                        # create_table_query = f"""
+                        #         CREATE TABLE IF NOT EXISTS {table_name} (
+                        #         id INT AUTO_INCREMENT PRIMARY KEY,
+                        #         serial VARCHAR(50) NOT NULL,
+                        #         PM25 FLOAT NOT NULL,
+                        #         PM10 FLOAT NOT NULL,
+                        #         PM1 FLOAT NOT NULL,
+                        #         CO2 FLOAT NOT NULL,
+                        #         Rn FLOAT NOT NULL,
+                        #         pm25_corr FLOAT NOT NULL, 
+                        #         date DATETIME DEFAULT CURRENT_TIMESTAMP
+                        #         )
+                        # """
+                        # cursor.execute(create_table_query)
 
-                        insert_query = f"""
-                                INSERT INTO {table_name} (serial, PM25, PM10, PM1, CO2, Rn)
-                                VALUES (%s, %s, %s, %s,%s, %s)
-                        """
-                        cursor.execute(insert_query, (serial, pm25_val, pm10_val, pm1_val, co2_val, rn_val))
+                        # pm25_corr = (0.4321474821638701 * float(PM25)) + 0.5265899953497097
+
+                        # insert_query = f"""
+                        #         INSERT INTO {table_name} (serial, PM25, PM10, PM1, CO2, Rn, pm25_corr)
+                        #         VALUES (%s, %s, %s, %s,%s, %s, %s)
+                        # """
+                        # cursor.execute(insert_query, (serial, pm25_val, pm10_val, pm1_val, co2_val, rn_val, pm25_corr))
 
                 except Exception as e:
                         #print('네트워크 연결 x')
                         print(f'데이터 전송 실패: ', e)
-                        self.db_connected = False
-                        self.start_db_thread()
+                        # self.db_connected = False
+                        # self.start_db_thread()
                         
         self.pre_term = self.controller.send_term
         self.after(self.pre_term*1000, self.send_mqtt_data) 
