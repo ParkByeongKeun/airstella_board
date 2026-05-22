@@ -88,13 +88,16 @@ class Home(ttk.Frame):
         self.client = mqtt.Client()
         self.client.username_pw_set(self.info_device[3])
         self.previous_sensor_data = None  
-
+        self.network_connected = False
+        self.data_queue = []
         try:
                 self.client.connect(THINGSBOARD_HOST, port, 60)
                 self.client.loop_start()
+                self.network_connected = True
         except:
                 print('No internet Here')
-
+                self.network_connected = False
+        self.start_network_check_thread()
         self.pre_temperature_level = 0
         self.pre_humidity_level = 0
         self.temperature_level = 0
@@ -759,7 +762,59 @@ class Home(ttk.Frame):
         # temp_img_label.image = temp_img
         # temp_img_label.grid(row=1, column=0)
 
+    def save_to_memory(self, sensor_data):
+        try:
+            self.data_queue.append(sensor_data)
+            print(f"메모리에 데이터 저장: {sensor_data['ts']}")
+        except Exception as e:
+            print(f"메모리 저장 실패: {e}")
 
+    # 추가: 메모리에서 데이터 읽기
+    def read_from_memory(self):
+        return self.data_queue
+
+    # 추가: 메모리에서 데이터 삭제
+    def delete_from_memory(self, index):
+        try:
+            self.data_queue.pop(index)
+        except Exception as e:
+            print(f"메모리 데이터 삭제 실패: {e}")
+
+    # 추가: 네트워크 상태 확인
+    def check_network_status(self):
+        try:
+            if self.client and self.client.is_connected():
+                return True
+            self.client.reconnect()
+            return True
+        except Exception:
+            return False
+
+    # 추가: 네트워크 상태 확인 스레드
+    def start_network_check_thread(self):
+        def network_check_loop():
+            while True:
+                self.network_connected = self.check_network_status()
+                if self.network_connected:
+                    self.send_queued_data()
+                sleep(10)  # 10초마다 확인
+
+        thread = threading.Thread(target=network_check_loop, daemon=True)
+        thread.start()
+
+    # 추가: 큐에 저장된 데이터 전송
+    def send_queued_data(self):
+        queued_data = self.read_from_memory()
+        for i in range(len(queued_data) - 1, -1, -1):  # 역순으로 처리하여 삭제 시 인덱스 문제 방지
+            try:
+                sensor_data = queued_data[i]
+                self.client.publish('v1/devices/me/telemetry', json.dumps(sensor_data), 1)
+                self.delete_from_memory(i)
+                print(f"큐 데이터 전송 성공: {sensor_data['ts']}")
+            except Exception as e:
+                print(f"큐 데이터 전송 실패: {e}")
+                break  # 전송 실패 시 중단
+            
     def set_horizontal_separator_image(self, frame, column):
         sep_h_img = PhotoImage(file='/home/stella/env_sensor/env_py_gui/img/parts/Main_H_separator.png')
         sep_h_img_label = Label(frame, image=sep_h_img, bg='black')
@@ -948,7 +1003,12 @@ class Home(ttk.Frame):
                         for key in sensor_data:
                                 if isinstance(sensor_data[key], DoubleVar):
                                         sensor_data[key] = sensor_data[key].get()
-                        self.client.publish('v1/devices/me/telemetry', json.dumps(sensor_data), 1)
+                        if self.network_connected:
+                            self.client.publish('v1/devices/me/telemetry', json.dumps(sensor_data), 1)
+                            print(f"{current_time}: Data sent: {sensor_data['values']}")
+                        else:
+                            print(f"{current_time}: 네트워크 연결 끊김 - 데이터 메모리 저장")
+                            self.save_to_memory(sensor_data)
 
                         # timestamp_ms = sensor_data["ts"]  
                         # pm25_val = sensor_data["values"]["S_0_1"] ## PM25
@@ -989,6 +1049,8 @@ class Home(ttk.Frame):
                         print(f'데이터 전송 실패: ', e)
                         # self.db_connected = False
                         # self.start_db_thread()
+                        self.network_connected = False  # 추가: 전송 실패 시 네트워크 상태 업데이트
+                        self.save_to_memory(sensor_data)  # 추가: 전송 실패 시 메모리 저장
                         
         self.pre_term = self.controller.send_term
         self.after(self.pre_term*1000, self.send_mqtt_data) 
